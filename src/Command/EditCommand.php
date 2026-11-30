@@ -167,19 +167,23 @@ class EditCommand extends Command implements ContextAware
         $pipes = [];
         $proc = \proc_open("{$editor} {$escapedFilePath}", [\STDIN, \STDOUT, \STDERR], $pipes);
 
-        // Ignore SIGINT in PsySH while the editor is running. The editor
-        // handles ctrl-c itself; we just need to not die when the signal
-        // is delivered to our process group. Set this after proc_open so
-        // the editor inherits default signal handling.
-        if (\function_exists('pcntl_signal')) {
-            \pcntl_signal(\SIGINT, \SIG_IGN);
-        }
-
+        $previousHandler = null;
         try {
+            // Ignore SIGINT in PsySH while the editor is running. The editor
+            // handles ctrl-c itself; we just need to not die when the signal
+            // is delivered to our process group. Set this after proc_open so
+            // the editor inherits default signal handling.
+            if (\function_exists('pcntl_signal') && \function_exists('pcntl_signal_get_handler')) {
+                $handler = \pcntl_signal_get_handler(\SIGINT);
+                if (@\pcntl_signal(\SIGINT, \SIG_IGN)) {
+                    $previousHandler = $handler;
+                }
+            }
+
             \proc_close($proc);
         } finally {
-            if (\function_exists('pcntl_signal')) {
-                \pcntl_signal(\SIGINT, \SIG_DFL);
+            if ($previousHandler !== null) {
+                \pcntl_signal(\SIGINT, $previousHandler);
             }
 
             if ($originalStty === null) {
