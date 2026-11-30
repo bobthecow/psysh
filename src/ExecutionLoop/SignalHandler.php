@@ -85,7 +85,7 @@ class SignalHandler extends AbstractListener implements ExecutionCleanupListener
 
         // Install SIGINT handler that throws exception during execution
         $interrupted = &$this->wasInterrupted;
-        $this->sigintHandlerInstalled = \pcntl_signal(\SIGINT, function () use (&$interrupted) {
+        $this->sigintHandlerInstalled = (bool) @\pcntl_signal(\SIGINT, function () use (&$interrupted) {
             $interrupted = true;
             throw new InterruptException('Ctrl+C');
         });
