@@ -21,22 +21,31 @@ class EditCommandTest extends TestCase
     /**
      * @requires function pcntl_signal
      * @requires function pcntl_signal_get_handler
-     * @runInSeparateProcess
-     *
-     * @preserveGlobalState disabled
      */
     public function testEditPreservesTheInterruptHandler()
     {
-        $_SERVER['EDITOR'] = 'true';
+        $originalEditor = $_SERVER['EDITOR'] ?? null;
+        $originalHandler = \pcntl_signal_get_handler(\SIGINT);
         $handler = static function (): void {
         };
-        \pcntl_signal(\SIGINT, $handler);
 
-        $command = new EditCommand(\sys_get_temp_dir());
-        $command->setApplication(new Shell());
-        $tester = new CommandTester($command);
-        $tester->execute(['file' => __FILE__]);
+        try {
+            $_SERVER['EDITOR'] = 'true';
+            \pcntl_signal(\SIGINT, $handler);
 
-        $this->assertSame($handler, \pcntl_signal_get_handler(\SIGINT));
+            $command = new EditCommand(\sys_get_temp_dir());
+            $command->setApplication(new Shell());
+            $tester = new CommandTester($command);
+            $tester->execute(['file' => __FILE__]);
+
+            $this->assertSame($handler, \pcntl_signal_get_handler(\SIGINT));
+        } finally {
+            \pcntl_signal(\SIGINT, $originalHandler);
+            if ($originalEditor === null) {
+                unset($_SERVER['EDITOR']);
+            } else {
+                $_SERVER['EDITOR'] = $originalEditor;
+            }
+        }
     }
 }
