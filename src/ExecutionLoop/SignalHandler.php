@@ -73,7 +73,6 @@ class SignalHandler extends AbstractListener implements ExecutionCleanupListener
 
         $this->wasInterrupted = false;
         $this->originalSigintHandler = \pcntl_signal_get_handler(\SIGINT);
-        $this->originalAsyncSignals = \pcntl_async_signals();
 
         // Ensure signal processing is enabled so Ctrl-C can interrupt execution
         if ($shell->isRunActive() && Tty::supportsStty()) {
@@ -81,14 +80,17 @@ class SignalHandler extends AbstractListener implements ExecutionCleanupListener
             $this->restoreStty = true;
         }
 
-        \pcntl_async_signals(true);
-
         // Install SIGINT handler that throws exception during execution
         $interrupted = &$this->wasInterrupted;
         $this->sigintHandlerInstalled = (bool) @\pcntl_signal(\SIGINT, function () use (&$interrupted) {
             $interrupted = true;
             throw new InterruptException('Ctrl+C');
         });
+
+        // Leave the host's signal dispatch mode alone if registration failed.
+        if ($this->sigintHandlerInstalled) {
+            $this->originalAsyncSignals = \pcntl_async_signals(true);
+        }
 
         return null;
     }

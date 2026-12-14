@@ -1,0 +1,60 @@
+#!/usr/bin/env php
+<?php
+
+/*
+ * This file is part of Psy Shell.
+ *
+ * (c) 2012-2026 Justin Hileman
+ *
+ * For the full copyright and license information, please view the LICENSE
+ * file that was distributed with this source code.
+ */
+
+use Psy\Configuration;
+use Psy\ExecutionLoop\SignalHandler;
+use Psy\Shell;
+use Symfony\Component\Console\Output\BufferedOutput;
+
+require __DIR__.'/../test/bootstrap.php';
+
+if (!\extension_loaded('swoole') || !SignalHandler::isSupported()) {
+    throw new RuntimeException('This smoke test requires Swoole, PCNTL and POSIX.');
+}
+
+$handler = static function (): void {
+};
+if (!\pcntl_signal(\SIGINT, $handler)) {
+    throw new RuntimeException('Could not install the host SIGINT handler.');
+}
+
+$passed = false;
+Swoole\Coroutine\run(static function () use ($handler, &$passed): void {
+    // Swoole exposes pcntl_signal() but refuses registration inside a coroutine.
+    if (@\pcntl_signal(\SIGUSR2, \SIG_IGN)) {
+        throw new RuntimeException('Expected Swoole to refuse signal registration.');
+    }
+
+    $shell = new Shell(new Configuration(['usePcntl' => false, 'trustProject' => false]));
+    $shell->setOutput($output = new BufferedOutput());
+
+    foreach ([false, true] as $async) {
+        \pcntl_async_signals($async);
+        $result = $shell->execute('return [21 * 2, pcntl_async_signals()];', true);
+        if (($messages = $output->fetch()) !== '') {
+            throw new RuntimeException('Unexpected shell output: '.$messages);
+        }
+        if ($result !== [42, $async]) {
+            throw new RuntimeException('Unexpected result or async signal mode during execution: '.\json_encode($result));
+        }
+        if (\pcntl_async_signals() !== $async || \pcntl_signal_get_handler(\SIGINT) !== $handler) {
+            throw new RuntimeException('Execution changed the host signal state.');
+        }
+    }
+    $passed = true;
+});
+
+if (!$passed) {
+    throw new RuntimeException('The Swoole coroutine did not finish.');
+}
+
+echo "Swoole signal fallback passed.\n";

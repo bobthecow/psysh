@@ -78,3 +78,28 @@ jobs:
         if: matrix.project == 'mediawiki'
         run: scripts/test-downstream-mediawiki-smoke
         timeout-minutes: 15
+
+  swoole:
+    name: Swoole (PHP 8.5)
+    runs-on: ubuntu-latest
+    continue-on-error: ${{ inputs.continue_on_error }}
+    timeout-minutes: 15
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install PHP
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.5'
+          tools: composer:v2
+          coverage: none
+          extensions: pcntl, posix, swoole-6.3.1
+
+      - name: Install dependencies
+        run: composer install --no-dev --no-interaction --no-progress
+
+      - name: Run Swoole signal smoke test
+        run: scripts/test-downstream-swoole-smoke
