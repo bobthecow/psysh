@@ -508,7 +508,7 @@ Console::advancedInteraction();
  */
 if (\function_exists('pcntl_signal')) {
     ConsoleWindow::getInstance();
-    \pcntl_signal(
+    @\pcntl_signal(
         \SIGWINCH,
         function () {
             static $_window = null;
