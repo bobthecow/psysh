@@ -31,7 +31,7 @@ jobs:
           - project: magerun2
             php: '8.2'
           - project: drush
-            php: '8.3'
+            php: '8.4'
           - project: composer-repl-lib
             # Its roave/security-advisories dependency conflicts with PHP 8.1.
             php: '8.2'

@@ -74,7 +74,7 @@ resolve_project() {
             repo="drush-ops/drush"
             ref="14.x"
             test_command="composer unit"
-            min_php="8.3"
+            min_php="8.4"
             ;;
         codeception)
             repo="Codeception/Codeception"
