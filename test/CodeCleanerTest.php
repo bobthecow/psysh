@@ -15,6 +15,24 @@ use Psy\CodeCleaner;
 
 class CodeCleanerTest extends TestCase
 {
+    public function testBacktickRewriteDefaultsToPhp85AndLater()
+    {
+        $cleaner = new CodeCleaner();
+        $expected = \PHP_VERSION_ID >= 80500 ? 'return \\shell_exec("printf hello");' : 'return `printf hello`;';
+        $this->assertSame($expected, $cleaner->clean(['`printf hello`']));
+    }
+
+    public function testBacktickRewritePreservesInterpolationAndEscaping()
+    {
+        $cleaner = new CodeCleaner(null, null, null, false, false, false, true);
+        $this->assertFalse($cleaner->clean(['`printf hello']));
+        $this->assertSame(
+            'return trim(\\shell_exec("printf \"{$name}\" \\$literal `"));',
+            $cleaner->clean(['trim(`printf "$name" \\$literal \\``)'])
+        );
+        $this->assertSame('return "`printf hello`";', $cleaner->clean(['"`printf hello`"']));
+    }
+
     /**
      * @dataProvider semicolonCodeProvider
      */

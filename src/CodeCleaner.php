@@ -27,6 +27,7 @@ use PhpParser\Parser;
 use PhpParser\PrettyPrinter\Standard as Printer;
 use Psy\CodeCleaner\AbstractClassPass;
 use Psy\CodeCleaner\AssignThisVariablePass;
+use Psy\CodeCleaner\BacktickPass;
 use Psy\CodeCleaner\CalledClassPass;
 use Psy\CodeCleaner\CallTimePassByReferencePass;
 use Psy\CodeCleaner\CodeCleanerPass;
@@ -63,6 +64,8 @@ use Psy\Util\Str;
  */
 class CodeCleaner
 {
+    public const DEFAULT_REWRITE_BACKTICKS = \PHP_VERSION_ID >= 80500;
+
     private bool $yolo = false;
     private bool $strictTypes = false;
     private $implicitUse = false;
@@ -77,15 +80,23 @@ class CodeCleaner
     /**
      * CodeCleaner constructor.
      *
-     * @param Parser|null        $parser      A PhpParser Parser instance. One will be created if not explicitly supplied
-     * @param Printer|null       $printer     A PhpParser Printer instance. One will be created if not explicitly supplied
-     * @param NodeTraverser|null $traverser   A PhpParser NodeTraverser instance. One will be created if not explicitly supplied
-     * @param bool               $yolo        run without input validation
-     * @param bool               $strictTypes enforce strict types by default
-     * @param false|array        $implicitUse disable implicit use statements (false) or configure with namespace filters (array)
+     * @param Parser|null        $parser           A PhpParser Parser instance. One will be created if not explicitly supplied
+     * @param Printer|null       $printer          A PhpParser Printer instance. One will be created if not explicitly supplied
+     * @param NodeTraverser|null $traverser        A PhpParser NodeTraverser instance. One will be created if not explicitly supplied
+     * @param bool               $yolo             run without input validation
+     * @param bool               $strictTypes      enforce strict types by default
+     * @param false|array        $implicitUse      disable implicit use statements (false) or configure with namespace filters (array)
+     * @param bool               $rewriteBackticks rewrite backtick expressions as shell_exec() calls
      */
-    public function __construct(?Parser $parser = null, ?Printer $printer = null, ?NodeTraverser $traverser = null, bool $yolo = false, bool $strictTypes = false, $implicitUse = false)
-    {
+    public function __construct(
+        ?Parser $parser = null,
+        ?Printer $printer = null,
+        ?NodeTraverser $traverser = null,
+        bool $yolo = false,
+        bool $strictTypes = false,
+        $implicitUse = false,
+        bool $rewriteBackticks = self::DEFAULT_REWRITE_BACKTICKS
+    ) {
         $this->yolo = $yolo;
         $this->strictTypes = $strictTypes;
         $this->implicitUse = \is_array($implicitUse) ? $implicitUse : false;
@@ -99,7 +110,7 @@ class CodeCleaner
         // which the `debug` call was made.
         $this->addImplicitDebugContext();
 
-        foreach ($this->getDefaultPasses() as $pass) {
+        foreach ($this->getDefaultPasses($rewriteBackticks) as $pass) {
             $this->traverser->addVisitor($pass);
 
             // Set CodeCleaner instance on NamespaceAwarePass for state management
@@ -122,7 +133,7 @@ class CodeCleaner
      *
      * @return CodeCleanerPass[]
      */
-    private function getDefaultPasses(): array
+    private function getDefaultPasses(bool $rewriteBackticks): array
     {
         // Add implicit use pass if enabled (must run before use statement pass)
         $usePasses = [new UseStatementPass()];
@@ -146,6 +157,10 @@ class CodeCleaner
             new RequirePass(),
             new StrictTypesPass($this->strictTypes),
         ];
+
+        if ($rewriteBackticks) {
+            $rewritePasses[] = new BacktickPass();
+        }
 
         if ($this->yolo) {
             return $rewritePasses;

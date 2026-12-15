@@ -158,6 +158,7 @@ if (!\function_exists('Psy\\info')) {
             'OS'                  => \PHP_OS,
             'default includes'    => $config->getDefaultIncludes(),
             'require semicolons'  => $config->requireSemicolons(),
+            'rewrite backticks'   => $config->rewriteBackticks(),
             'strict types'        => $config->strictTypes(),
             'error logging level' => $config->errorLoggingLevel(),
             'config file'         => [

@@ -59,6 +59,7 @@ class ConfigurationTest extends TestCase
         $this->assertSame(ProcessForker::isSupported(), $config->hasPcntl());
         $this->assertSame($config->hasPcntl(), $config->usePcntl());
         $this->assertFalse($config->requireSemicolons());
+        $this->assertSame(\PHP_VERSION_ID >= 80500, $config->rewriteBackticks());
         $this->assertFalse($config->semicolonsSuppressReturn());
         $this->assertNull($config->clipboardCommand());
         $this->assertSame(Configuration::COLOR_MODE_AUTO, $config->colorMode());
@@ -1167,6 +1168,17 @@ PHP
         }
 
         return $input;
+    }
+
+    public function testRewriteBackticksOption()
+    {
+        $config = $this->getConfig();
+        $config->loadConfig(['rewriteBackticks' => true, 'yolo' => true]);
+        $this->assertSame('return \\shell_exec("pwd");', $config->getCodeCleaner()->clean(['`pwd`']));
+
+        $config = $this->getConfig();
+        $config->loadConfig(['rewriteBackticks' => false]);
+        $this->assertSame('return `pwd`;', $config->getCodeCleaner()->clean(['`pwd`']));
     }
 
     public function testYoloMode()

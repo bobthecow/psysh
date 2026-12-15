@@ -102,6 +102,7 @@ class Configuration
         'prompt',
         'rawOutput',
         'requireSemicolons',
+        'rewriteBackticks',
         'runtimeDir',
         'semicolonsSuppressReturn',
         'startupMessage',
@@ -149,6 +150,7 @@ class Configuration
     private ?bool $pipedOutput = null;
     private bool $rawOutput = false;
     private bool $requireSemicolons = false;
+    private bool $rewriteBackticks = CodeCleaner::DEFAULT_REWRITE_BACKTICKS;
     /** @var bool|string */
     private $semicolonsSuppressReturn = false;
     private bool $strictTypes = false;
@@ -1537,6 +1539,22 @@ class Configuration
     }
 
     /**
+     * Rewrite backtick expressions as shell_exec() calls before evaluation.
+     *
+     * Enabled by default on PHP 8.5 and later, where backticks are deprecated.
+     * Set to false to keep PHP's native behavior, including deprecation notices.
+     */
+    public function setRewriteBackticks(bool $rewriteBackticks): void
+    {
+        $this->rewriteBackticks = $rewriteBackticks;
+    }
+
+    public function rewriteBackticks(): bool
+    {
+        return $this->rewriteBackticks;
+    }
+
+    /**
      * Enable or disable semicolons suppressing return value display.
      *
      * @see self::semicolonsSuppressReturn()
@@ -1673,7 +1691,15 @@ class Configuration
     public function getCodeCleaner(): CodeCleaner
     {
         if (!isset($this->cleaner)) {
-            $this->cleaner = new CodeCleaner(null, null, null, $this->yolo(), $this->strictTypes(), $this->implicitUse);
+            $this->cleaner = new CodeCleaner(
+                null,
+                null,
+                null,
+                $this->yolo(),
+                $this->strictTypes(),
+                $this->implicitUse,
+                $this->rewriteBackticks()
+            );
         }
 
         return $this->cleaner;
