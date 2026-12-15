@@ -14,11 +14,13 @@ namespace Psy\Test;
 use Psy\CodeCleaner;
 use Psy\Configuration;
 use Psy\ExecutionLoop\ProcessForker;
+use Psy\ManualUpdater;
 use Psy\Output\PassthruPager;
 use Psy\Output\ShellOutput;
 use Psy\Readline\Interactive\Input\History;
 use Psy\Readline\InteractiveReadline;
 use Psy\VersionUpdater\GitHubChecker;
+use Psy\VersionUpdater\NoopChecker;
 use Symfony\Component\Console\Input\InputDefinition;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Input\StringInput;
@@ -537,6 +539,64 @@ class ConfigurationTest extends TestCase
         $config->setChecker($checker);
 
         $this->assertSame($checker, $config->getChecker());
+    }
+
+    public function testUpdateChecksSkipUnusableCacheFiles()
+    {
+        $dir = TempPaths::directory('psysh-test-updates-');
+        // Directories can be writable but can't be opened as cache files, even as root.
+        \mkdir($dir.'/update_check.json');
+        \mkdir($dir.'/manual_update_check.json');
+
+        $config = $this->getConfig();
+        $config->setConfigDir($dir);
+
+        $this->assertInstanceOf(NoopChecker::class, $config->getChecker());
+        $this->assertNull($config->getManualChecker());
+    }
+
+    public function testUpdateChecksCreateAndReuseCacheFiles()
+    {
+        $dir = TempPaths::reserve('psysh-test-updates-');
+        $config = $this->getConfig();
+        $config->setConfigDir($dir);
+
+        $this->assertSame($dir.'/update_check.json', $config->getUpdateCheckCacheFile());
+        $this->assertSame($dir.'/manual_update_check.json', $config->getManualUpdateCheckCacheFile());
+        \file_put_contents($dir.'/update_check.json', \json_encode([
+            'last_check' => \date(\DATE_ATOM),
+            'release'    => ['tag_name' => 'v1.2.3'],
+        ]));
+        \file_put_contents($dir.'/manual_update_check.json', \json_encode([
+            'last_check'     => \date(\DATE_ATOM),
+            'latest_version' => '3.2.1',
+        ]));
+
+        $this->assertSame('v1.2.3', $config->getChecker()->getLatest());
+        $this->assertSame('3.2.1', $config->getManualChecker()->getLatest());
+    }
+
+    public function testUnavailableCacheSkipsManualDiscovery()
+    {
+        $config = $this->getMockBuilder(Configuration::class)
+            ->setConstructorArgs([['configDir' => TempPaths::file('psysh-test-updates-')]])
+            ->onlyMethods(['getManualDbFile'])
+            ->getMock();
+        $config->expects($this->never())->method('getManualDbFile');
+
+        $this->assertInstanceOf(NoopChecker::class, $config->getChecker());
+        $this->assertNull($config->getManualChecker());
+    }
+
+    public function testForcedUpdateChecksDoNotRequireCacheFiles()
+    {
+        $config = $this->getConfig();
+        $config->setConfigDir(TempPaths::file('psysh-test-updates-'));
+        $config->setUpdateCheck('always');
+        $config->setUpdateManualCheck('never');
+
+        $this->assertInstanceOf(GitHubChecker::class, $config->getChecker());
+        $this->assertInstanceOf(ManualUpdater\GitHubChecker::class, $config->getManualChecker(null, true));
     }
 
     public function testSetFormatterStyles()

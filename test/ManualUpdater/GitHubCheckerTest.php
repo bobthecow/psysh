@@ -11,8 +11,10 @@
 
 namespace Psy\Test\ManualUpdater;
 
+use Psy\Configuration;
 use Psy\ManualUpdater\GitHubChecker;
 use Psy\Test\Fixtures\HttpsStream;
+use Psy\Test\TempPaths;
 use Psy\Test\TestCase;
 
 class GitHubCheckerTest extends TestCase
@@ -57,12 +59,59 @@ class GitHubCheckerTest extends TestCase
         $this->assertInstanceOf(GitHubChecker::class, $checker);
     }
 
+    public function testExpiredTimeLimitStopsBeforeRequest()
+    {
+        $checker = new GitHubChecker('en', 'php', null, null, 0.0);
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('Manual update check timed out');
+        $checker->getLatest();
+    }
+
+    /**
+     * @runInSeparateProcess
+     *
+     * @preserveGlobalState disabled
+     */
+    public function testScheduledCheckSharesTimeoutAcrossRequests()
+    {
+        $dir = TempPaths::directory('psysh-test-updates-');
+        $config = new Configuration(['configDir' => $dir, 'dataDir' => $dir]);
+        $this->registerReleaseWithManifest();
+
+        try {
+            $this->assertSame('3.0.0', $config->getManualChecker()->getLatest());
+            $this->assertCount(2, HttpsStream::$timeouts);
+            $this->assertLessThanOrEqual(1.0, HttpsStream::$timeouts[0]);
+            $this->assertLessThan(HttpsStream::$timeouts[0], HttpsStream::$timeouts[1]);
+        } finally {
+            HttpsStream::restore();
+        }
+    }
+
     /**
      * @runInSeparateProcess
      *
      * @preserveGlobalState disabled
      */
     public function testMissingReleaseAssetFailsOnlyWhenDownloadUrlIsRequested()
+    {
+        $this->registerReleaseWithManifest();
+
+        try {
+            $checker = new GitHubChecker('en', 'php', '3.0.0', 'en');
+            $this->assertSame('3.0.0', $checker->getLatest());
+            $this->assertSame([3.0, 3.0], HttpsStream::$timeouts);
+            $this->assertTrue($checker->isLatest());
+
+            $this->expectException(\RuntimeException::class);
+            $this->expectExceptionMessage('No manual download found');
+            $checker->getDownloadUrl();
+        } finally {
+            HttpsStream::restore();
+        }
+    }
+
+    private function registerReleaseWithManifest(): void
     {
         $manifestUrl = 'https://example.test/manifest.json';
         $release = [[
@@ -84,18 +133,6 @@ class GitHubCheckerTest extends TestCase
             GitHubChecker::RELEASES_URL => \json_encode($release),
             $manifestUrl                => \json_encode($manifest),
         ]);
-
-        try {
-            $checker = new GitHubChecker('en', 'php', '3.0.0', 'en');
-            $this->assertSame('3.0.0', $checker->getLatest());
-            $this->assertTrue($checker->isLatest());
-
-            $this->expectException(\RuntimeException::class);
-            $this->expectExceptionMessage('No manual download found');
-            $checker->getDownloadUrl();
-        } finally {
-            HttpsStream::restore();
-        }
     }
 
     /**

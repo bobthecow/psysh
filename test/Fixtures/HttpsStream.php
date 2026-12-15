@@ -13,6 +13,9 @@ namespace Psy\Test\Fixtures;
 
 final class HttpsStream
 {
+    /** @var float[] */
+    public static array $timeouts = [];
+
     /** @var array<string, string> */
     private static array $responses = [];
 
@@ -39,6 +42,7 @@ final class HttpsStream
 
     public static function restore(): void
     {
+        self::$timeouts = [];
         self::$responses = [];
         self::$errors = [];
         \stream_wrapper_unregister('https');
@@ -47,6 +51,11 @@ final class HttpsStream
 
     public function stream_open(string $path, string $mode, int $options, ?string &$openedPath): bool
     {
+        $contextOptions = \stream_context_get_options($this->context);
+        if (isset($contextOptions['http']['timeout'])) {
+            self::$timeouts[] = $contextOptions['http']['timeout'];
+        }
+
         if (isset(self::$errors[$path])) {
             \trigger_error(self::$errors[$path], \E_USER_WARNING);
 

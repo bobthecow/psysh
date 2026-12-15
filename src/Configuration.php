@@ -2876,12 +2876,7 @@ class Configuration
      */
     public function getUpdateCheckCacheFile()
     {
-        $configDir = $this->configPaths->currentConfigDir();
-        if ($configDir === null) {
-            return false;
-        }
-
-        return ConfigPaths::touchFileWithMkdir($configDir.'/update_check.json');
+        return $this->prepareUpdateCacheFile('update_check.json');
     }
 
     /**
@@ -2931,6 +2926,16 @@ class Configuration
      */
     public function getManualChecker(?string $lang = null, bool $always = false): ?ManualUpdater\Checker
     {
+        $interval = $always ? ManualUpdater\Checker::ALWAYS : $this->getUpdateManualCheck();
+        if ($interval === ManualUpdater\Checker::NEVER) {
+            return null;
+        }
+
+        $checkFile = $interval === ManualUpdater\Checker::ALWAYS ? null : $this->getManualUpdateCheckCacheFile();
+        if ($checkFile === false) {
+            return null;
+        }
+
         // Get current manual info
         $manualFile = $this->getManualDbFile();
         $currentMeta = null;
@@ -2955,27 +2960,11 @@ class Configuration
             $format = 'sqlite';
         }
 
-        $interval = $always ? ManualUpdater\Checker::ALWAYS : $this->getUpdateManualCheck();
-        switch ($interval) {
-            case ManualUpdater\Checker::ALWAYS:
-                return new ManualUpdater\GitHubChecker($lang, $format, $currentVersion, $currentLang);
+        // Give scheduled checks the same one-second timeout as the PsySH version check.
+        $timeLimit = $checkFile === null ? null : 1.0;
+        $checker = new ManualUpdater\GitHubChecker($lang, $format, $currentVersion, $currentLang, $timeLimit);
 
-            case ManualUpdater\Checker::DAILY:
-            case ManualUpdater\Checker::WEEKLY:
-            case ManualUpdater\Checker::MONTHLY:
-                $checkFile = $this->getManualUpdateCheckCacheFile();
-                if ($checkFile === false) {
-                    return null; // No writable cache file
-                }
-
-                $baseChecker = new ManualUpdater\GitHubChecker($lang, $format, $currentVersion, $currentLang);
-
-                return new ManualUpdater\IntervalChecker($baseChecker, $checkFile, $interval);
-
-            case ManualUpdater\Checker::NEVER:
-            default:
-                return null;
-        }
+        return $checkFile === null ? $checker : new ManualUpdater\IntervalChecker($checker, $checkFile, $interval);
     }
 
     /**
@@ -2985,12 +2974,36 @@ class Configuration
      */
     public function getManualUpdateCheckCacheFile()
     {
+        return $this->prepareUpdateCacheFile('manual_update_check.json');
+    }
+
+    /**
+     * @return string|false Cache path, or false if the check should be skipped
+     */
+    private function prepareUpdateCacheFile(string $filename)
+    {
         $configDir = $this->configPaths->currentConfigDir();
         if ($configDir === null) {
             return false;
         }
 
-        return ConfigPaths::touchFileWithMkdir($configDir.'/manual_update_check.json');
+        if (!@\is_dir($configDir) && !@ConfigPaths::ensureDir($configDir)) {
+            return false;
+        }
+
+        $file = $configDir.'/'.$filename;
+        if (@\file_exists($file) && !@\is_file($file)) {
+            return false;
+        }
+
+        // A writable directory doesn't guarantee we can create the cache. Preserve any existing contents.
+        $handle = @\fopen($file, 'c+');
+        if ($handle === false) {
+            return false;
+        }
+        \fclose($handle);
+
+        return $file;
     }
 
     /**
