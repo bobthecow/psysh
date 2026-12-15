@@ -27,7 +27,7 @@ class TimeitCommandTest extends TestCase
     public function testThrowingCodeReportsTiming(string $code, string $exceptionClass)
     {
         $shell = $this->getMockBuilder(Shell::class)
-            ->setConstructorArgs([new Configuration(['usePcntl' => false])])
+            ->setConstructorArgs([new Configuration(['usePcntl' => false, 'trustProject' => false])])
             ->setMethods(['writeReturnValue'])
             ->getMock();
         $shell->setOutput(new BufferedOutput());
@@ -73,7 +73,7 @@ class TimeitCommandTest extends TestCase
         };
 
         $shell = $this->getMockBuilder(Shell::class)
-            ->setConstructorArgs([new Configuration(['usePcntl' => false])])
+            ->setConstructorArgs([new Configuration(['usePcntl' => false, 'trustProject' => false])])
             ->setMethods(['writeReturnValue'])
             ->getMock();
         $shell->setOutput(new BufferedOutput());

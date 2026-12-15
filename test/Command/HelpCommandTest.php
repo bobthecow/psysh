@@ -32,16 +32,20 @@ class HelpCommandTest extends TestCase
         $tester = new CommandTester($command);
         $tester->execute([]);
 
-        $this->assertStringContainsString('Show a list of commands. Type `help [foo]` for', $tester->getDisplay());
-        $this->assertStringContainsString('information about [foo].', $tester->getDisplay());
+        $display = $tester->getDisplay();
+
+        // The alias column can interrupt a wrapped description.
+        $descriptions = \preg_replace('/Aliases: .*/', '', $display);
+        $descriptions = \preg_replace('/\s+/', ' ', $descriptions);
+
+        $this->assertStringContainsString('Show a list of commands. Type `help [foo]` for information about [foo].', $descriptions);
+        $this->assertStringContainsString('End the current session and return to caller.', $descriptions);
+        $this->assertStringContainsString('Aliases: quit, q', $display);
 
         foreach ($shell->all() as $command) {
             $pattern = \sprintf('/^\s*%s/m', \preg_quote($command->getName()));
-            $this->assertMatchesRegularExpression($pattern, $tester->getDisplay());
+            $this->assertMatchesRegularExpression($pattern, $display);
         }
-
-        $this->assertStringContainsString('End the current session and return to caller.', $tester->getDisplay());
-        $this->assertStringContainsString('Aliases: quit, q', $tester->getDisplay());
     }
 
     public function testExecuteWrapsAliasesOnNarrowTerminals()

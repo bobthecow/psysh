@@ -144,7 +144,7 @@ class SignalHandlerTest extends TestCase
      */
     public function testLegacyClosureRetainsCallerOwnedOutputAndErrorHandling(bool $throws, bool $asyncSignals, bool $loop, bool $cleanupLoop)
     {
-        $shell = $this->getShell();
+        $shell = $this->getShell(['rawOutput' => true]);
         $output = new BufferedOutput();
         $shell->setOutput($output);
         $signalHandler = static function (): void {
