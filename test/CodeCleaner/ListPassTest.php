@@ -11,6 +11,7 @@
 
 namespace Psy\Test\CodeCleaner;
 
+use PhpParser\Node\Expr\BinaryOp\Pipe;
 use PhpParser\Node\Expr\FuncCall;
 use Psy\CodeCleaner;
 use Psy\CodeCleaner\ListPass;
@@ -45,6 +46,9 @@ class ListPassTest extends CodeCleanerTestCase
         $errorEmptyList = 'Cannot use empty list';
         $errorNonVariableAssign = 'Assignments can only happen to writable values';
         $errorPhpParserSyntax = 'PHP Parse error: ';
+        $errorMixedKeys = 'Cannot mix keyed and unkeyed array entries in assignments';
+        $errorEmptyKeyedEntry = 'Cannot use empty array entries in keyed array assignment';
+        $errorReference = 'Cannot assign reference to non referenceable value';
 
         return [
             ['list() = []', $errorEmptyList],
@@ -58,6 +62,62 @@ class ListPassTest extends CodeCleanerTestCase
             ['[OBJ[0]] = [1]', $errorNonVariableAssign],
             ['[C::OBJ] = [1]', $errorNonVariableAssign],
             ['[C::OBJ[0]] = [1]', $errorNonVariableAssign],
+            ['[f()] = [1]', $errorNonVariableAssign],
+            ['[$a->b()] = [1]', $errorNonVariableAssign],
+            ['[C::f()] = [1]', $errorNonVariableAssign],
+            ['[$this] = [1]', 'Cannot re-assign $this'],
+
+            // nested patterns
+            ['[$a, []] = [1, []]', $errorEmptyList],
+            ['[$a, [[]]] = [1, [[]]]', $errorEmptyList],
+            ['["a" => []] = ["a" => []]', $errorEmptyList],
+            ['list($a, list()) = [1, []]', $errorEmptyList],
+            ['list($a, list(,)) = [1, []]', $errorEmptyList],
+            ['[$a, ["b"]] = [1, [2]]', $errorNonVariableAssign],
+            ['[$a, [OBJ]] = [1, [2]]', $errorNonVariableAssign],
+            ['[$a, [$b][0]] = [1, 2]', $errorNonVariableAssign],
+            ['[$a, [f()]] = [1, [2]]', $errorNonVariableAssign],
+            ['[$a, [$b->c()]] = [1, [2]]', $errorNonVariableAssign],
+            ['list($a, list(C::f())) = [1, [2]]', $errorNonVariableAssign],
+            ['[$a, [$this]] = [1, [2]]', 'Cannot re-assign $this'],
+
+            // keyed and unkeyed entries
+            ['[$a, "b" => $b] = [1, "b" => 2]', $errorMixedKeys],
+            ['["a" => $a, $b] = ["a" => 1, 2]', $errorMixedKeys],
+            ['[$a, [$b, "c" => $c]] = [1, [2, "c" => 3]]', $errorMixedKeys],
+            ['list($a, list("b" => $b, $c)) = [1, ["b" => 2, 3]]', $errorMixedKeys],
+            ['["a" => $a, , "b" => $b] = ["a" => 1, "b" => 2]', $errorEmptyKeyedEntry],
+            ['[$a, [, "b" => $b]] = [1, ["b" => 2]]', $errorEmptyKeyedEntry],
+            ['list("a" => $a,,) = ["a" => 1]', $errorEmptyKeyedEntry],
+
+            // references need something to refer to
+            ['[&$a] = [1]', $errorReference],
+            ['[$a, [&$b]] = [1, [2]]', $errorReference],
+            ['[[&$a]] = $b = [[1]]', $errorReference],
+        ];
+    }
+
+    /**
+     * PHP-Parser 4.0 rejects these as syntax errors, before they get to the ListPass.
+     *
+     * @dataProvider unsupportedSyntaxStatements
+     */
+    public function testProcessUnsupportedSyntax($code)
+    {
+        $this->expectException(ParseErrorException::class);
+
+        $this->traverser->traverse($this->parse($code));
+    }
+
+    public function unsupportedSyntaxStatements()
+    {
+        return [
+            ['[$a, list($b)] = [1, [2]]'],
+            ['list($a, [$b]) = [1, [2]]'],
+            ['list($a, array($b)) = [1, [2]]'],
+            ['[$a, [$b, list($c)]] = [1, [2, [3]]]'],
+            ['[...$a] = [1]'],
+            ['[$a, [...$b]] = [1, [2]]'],
         ];
     }
 
@@ -94,7 +154,68 @@ class ListPassTest extends CodeCleanerTestCase
             ['[$a[$b->c + $b->d]] = [1]'],
             ['[$a->c()->d, $a->c()->e] = [1, 2]'],
             ['[x()->a, x()->b] = [1, 2]'],
+            ['[C::$a] = [1]'],
+            ['[C::$a[0], C::$b->c] = [1, 2]'],
+            ['[$a::$b] = [1]'],
+            ['[C::f()->a] = [1]'],
+            ['[f()[0], [$a->b()->c]] = [1, [2]]'],
+            ['[[$a, $b], $c] = [[1, 2], 3]'],
+            ['[$a, [$b, [$c, C::$d]]] = [1, [2, [3, 4]]]'],
+            ['[[, $b], $c] = [[1, 2], 3]'],
+            ['list($a, list($b)) = [1, [2]]'],
+            ['["a" => ["b" => $b]] = ["a" => ["b" => 1]]'],
+            ['["a" => [$b, $c]] = ["a" => [1, 2]]'],
+            ['[$a, ["b" => $b]] = [1, ["b" => 2]]'],
+            ['list("a" => $a,) = ["a" => 1]'],
+            ['list($a, list("b" => $b,)) = [1, ["b" => 2]]'],
+            ['[&$a, [&$b]] = $c'],
+            ['[[&$a]] = C::$b'],
+            ['[[&$a]] = x()'],
+            ['[&$a] = C::f()'],
         ];
+    }
+
+    /**
+     * @requires PHP >= 8.1
+     */
+    public function testNestedGlobalsAssignment()
+    {
+        $this->expectException(ParseErrorException::class);
+        $this->expectExceptionMessage('$GLOBALS can only be modified using the $GLOBALS[$name] = $value syntax');
+
+        $this->traverser->traverse($this->parse('[$GLOBALS["a"], [$GLOBALS]] = [1, [2]]'));
+    }
+
+    /**
+     * @requires PHP >= 8.5
+     */
+    public function testReferenceToPipeResult()
+    {
+        if (!\class_exists(Pipe::class)) {
+            $this->markTestSkipped('This PHP-Parser version does not support the pipe operator.');
+        }
+
+        $this->traverser->traverse($this->parse('[&$a] = [1] |> array_reverse(...)'));
+
+        $this->expectException(ParseErrorException::class);
+        $this->expectExceptionMessage('Assignments can only happen to writable values');
+
+        $this->traverser->traverse($this->parse('[$a |> f(...)] = [1]'));
+    }
+
+    public function testCleanedNestedAssignment()
+    {
+        $a = $c = null;
+        $object = new \stdClass();
+        $source = [1, ['k' => [2, 3]]];
+
+        $cleaner = new CodeCleaner();
+        eval($cleaner->clean(['[$a, ["k" => [$object->b, $c]]] = $source;']));
+        $this->assertSame([1, 2, 3], [$a, $object->b, $c]);
+
+        eval($cleaner->clean(['[, ["k" => [&$ref]]] = $source;']));
+        $ref = 'changed';
+        $this->assertSame([1, ['k' => ['changed', 3]]], $source);
     }
 
     /**
