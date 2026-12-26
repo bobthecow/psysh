@@ -48,6 +48,8 @@ class IssetPassTest extends CodeCleanerTestCase
           ['isset(3.14)'],
           ['isset("a")'],
           ['isset([])'],
+          ['isset(Foo::BAR)'],
+          ['isset(Foo::$bar, Foo::BAR)'],
         ];
     }
 
@@ -84,6 +86,14 @@ class IssetPassTest extends CodeCleanerTestCase
 
             // Objects
             ['isset($a->b)'],
+
+            // Static properties
+            ['isset(Foo::$bar)'],
+            ['isset($foo::$bar)'],
+            ['isset(Foo::$$bar)'],
+            ['isset(Foo::$bar, $baz)'],
+            ['isset(Foo::$bar["baz"])'],
+            ['class Foo { static $bar; static function baz() { return isset(self::$bar, static::$bar); } }'],
 
             // $this
             ['isset($this)'],
