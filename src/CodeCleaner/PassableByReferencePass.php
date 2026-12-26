@@ -22,6 +22,7 @@ use PhpParser\Node\Expr\FuncCall;
 use PhpParser\Node\Expr\MethodCall;
 use PhpParser\Node\Expr\PropertyFetch;
 use PhpParser\Node\Expr\StaticCall;
+use PhpParser\Node\Expr\StaticPropertyFetch;
 use PhpParser\Node\Expr\Variable;
 use PhpParser\Node\VariadicPlaceholder;
 use Psy\Exception\FatalErrorException;
@@ -101,6 +102,7 @@ class PassableByReferencePass extends CodeCleanerPass
         // PHP handle those ones :)
         return $arg->value instanceof ClassConstFetch ||
             $arg->value instanceof PropertyFetch ||
+            $arg->value instanceof StaticPropertyFetch ||
             $arg->value instanceof Variable ||
             $arg->value instanceof FuncCall ||
             $arg->value instanceof MethodCall ||
