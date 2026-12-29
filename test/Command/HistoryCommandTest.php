@@ -119,6 +119,24 @@ class HistoryCommandTest extends TestCase
         $this->assertStringNotContainsString('first', $output);
     }
 
+    public function testTailLongerThanHistory()
+    {
+        $command = $this->createCommand();
+        $output = $this->executeCommand($command, ['--tail' => '12']);
+
+        // Should show all 10 items
+        $this->assertSame($this->executeCommand($command, []), $output);
+    }
+
+    public function testTailLongerThanGrepMatches()
+    {
+        $command = $this->createCommand();
+        $output = $this->executeCommand($command, ['--grep' => 'bacon', '--tail' => '6']);
+
+        // Should show all 4 bacon lines
+        $this->assertSame($this->executeCommand($command, ['--grep' => 'bacon']), $output);
+    }
+
     public function testHeadWithoutGrep()
     {
         $command = $this->createCommand();
