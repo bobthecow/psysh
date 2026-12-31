@@ -245,7 +245,7 @@ HELP
                 throw new \InvalidArgumentException('Please specify an integer argument for --tail');
             }
 
-            $start = \count($history) - (int) $tail;
+            $start = \max(0, \count($history) - (int) $tail);
             $length = (int) $tail + 1;
 
             return \array_slice($history, $start, $length, true);
